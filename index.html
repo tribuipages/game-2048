@@ -30,7 +30,7 @@ p{margin-top:12px;line-height:1.5}
 </head>
 <body>
 <main>
-<header><h1>Đom Đóm</h1><button id="new">Ván mới</button></header>
+<header><h1>Đom Đóm</h1><div><button id="snd"></button> <button id="new">Ván mới</button></div></header>
 <div class="s"><span>Điểm: <b id="score">0</b></span><span>Kỷ lục: <b id="best">0</b></span></div>
 <div class="wrap">
 <div id="board"></div>
@@ -49,6 +49,32 @@ function add(){
   const i=e[Math.random()*e.length|0];
   g[i]=Math.random()<.9?2:4;fresh.push(i);
 }
+let ac,sound=true;
+try{sound=localStorage.getItem('domdom-sound')!=='off'}catch(e){}
+function tone(f,t=0,len=.09,type='sine',vol=.12){
+  if(!sound)return;
+  try{
+    ac=ac||new(window.AudioContext||window.webkitAudioContext)();
+    if(ac.state!=='running')ac.resume();
+    const o=ac.createOscillator(),a=ac.createGain(),s=ac.currentTime+t;
+    o.type=type;o.frequency.value=f;
+    a.gain.setValueAtTime(vol,s);a.gain.exponentialRampToValueAtTime(.001,s+len);
+    o.connect(a);a.connect(ac.destination);o.start(s);o.stop(s+len);
+  }catch(e){}
+}
+const sfx={
+  move:()=>tone(220,0,.07,'triangle'),
+  merge:v=>{const f=330*2**(Math.log2(v)/6);tone(f,0,.12);tone(f*1.5,.05,.14)},
+  win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.15+i*.12,.3)),
+  lose:()=>[392,330,262,196].forEach((f,i)=>tone(f,.15+i*.16,.3,'triangle'))
+};
+function label(){$('snd').textContent=sound?'🔊':'🔇';$('snd').setAttribute('aria-label',sound?'Tắt âm thanh':'Bật âm thanh')}
+$('snd').onclick=()=>{
+  sound=!sound;label();
+  try{localStorage.setItem('domdom-sound',sound?'on':'off')}catch(e){}
+  tone(660);
+};
+label();
 function draw(){
   $('board').innerHTML=g.map((v,i)=>{
     if(!v)return'<div class="c"></div>';
@@ -65,19 +91,20 @@ const idx=(d,a,b)=>d==0?a*4+b:d==1?a*4+3-b:d==2?b*4+a:(3-b)*4+a;
 function stuck(){return g.every((v,i)=>v&&(i%4==3||v!=g[i+1])&&(i>11||v!=g[i+4]))}
 function move(d){
   if($('msg').style.display=='flex')return;
-  let changed=false;const merged=[];
+  let changed=false,top=0;const merged=[];
   for(let a=0;a<4;a++){
     const line=[0,1,2,3].map(b=>g[idx(d,a,b)]).filter(Boolean),out=[];
     for(let k=0;k<line.length;k++){
-      if(line[k]==line[k+1]){out.push(line[k]*2);score+=line[k]*2;merged.push(idx(d,a,out.length-1));k++}
+      if(line[k]==line[k+1]){out.push(line[k]*2);score+=line[k]*2;top=Math.max(top,line[k]*2);merged.push(idx(d,a,out.length-1));k++}
       else out.push(line[k]);
     }
     for(let b=0;b<4;b++){const i=idx(d,a,b),v=out[b]||0;if(g[i]!=v)changed=true;g[i]=v}
   }
   if(!changed)return;
   fresh=merged;add();draw();
-  if(!won&&g.includes(2048)){won=true;show('Bạn đã thắp được ô 2048!','Chơi tiếp',()=>$('msg').style.display='none')}
-  else if(stuck())show('Hết nước đi. Điểm: '+score,'Chơi lại',start);
+  top?sfx.merge(top):sfx.move();
+  if(!won&&g.includes(2048)){won=true;sfx.win();show('Bạn đã thắp được ô 2048!','Chơi tiếp',()=>$('msg').style.display='none')}
+  else if(stuck()){sfx.lose();show('Hết nước đi. Điểm: '+score,'Chơi lại',start)}
 }
 const keys={arrowleft:0,a:0,arrowright:1,d:1,arrowup:2,w:2,arrowdown:3,s:3};
 addEventListener('keydown',e=>{
